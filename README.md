@@ -5,10 +5,10 @@ A tiny macOS menu bar app that shows how long you've actively used your Mac each
 It counts time only while you're using the Mac: if there has been no mouse, trackpad or keyboard input for 2 minutes, the clock stops. Sleep, a locked screen and walking away don't count.
 
 - Today's active time in the menu bar (`45m`, `3h 12m`)
-- Click for a history view of the last 7, 14 or 30 days
+- Click for a history view of the last 1 to 90 days, with an optional daily goal ring
 - Starts automatically at login
 - No permissions needed, no network, all data stays on your Mac
-- Settings for history length, menu bar style, time format, bar colour and a daily goal
+- Settings window for history length, daily goal, menu bar style, time format and bar colour
 - One Swift file, under 200 lines
 
 ## Requirements
@@ -64,11 +64,11 @@ defaults read UsageBar
 
 Click the menu bar icon, then **Settings…** (or press ⌘, while the menu is open). Changes apply immediately.
 
-- **History**: 7, 14 or 30 days. 30 days shows a compact column chart.
+- **History (days)**: how many days to show, 1 to 90. Up to 14 days shows a bar per day; more shows a compact column chart.
+- **Daily goal (hours)**: decimals are fine, such as `7.5`. When set, a ring next to today's total shows progress and turns green once you reach it. Set it to `0` to turn it off.
 - **Menu bar**: icon and time, time only, or icon only.
-- **Time format**: `3h 12m`, `3:12` or `3.2h`.
+- **Time format**: `3h 12m` or `3:12`.
 - **Bar colour**: your system accent colour, green, blue, orange or purple.
-- **Daily goal**: off, 4h, 6h, 8h or 10h. Shows progress under today's total, and today's bar turns green once you reach it.
 
 Settings are saved alongside your daily totals.
 

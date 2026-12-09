@@ -12,24 +12,19 @@ dayFmt.dateFormat = "EEE d"
 
 struct Setting { let key: String; let title: String; let choices: [(String, Int)] }
 let settings = [
-    Setting(key: "historyDays", title: "History", choices: [("7 days", 7), ("14 days", 14), ("30 days", 30)]),
     Setting(key: "menuBarStyle", title: "Menu bar", choices: [("Icon and time", 0), ("Time only", 1), ("Icon only", 2)]),
-    Setting(key: "timeFormat", title: "Time format", choices: [("3h 12m", 0), ("3:12", 1), ("3.2h", 2)]),
+    Setting(key: "timeFormat", title: "Time format", choices: [("3h 12m", 0), ("3:12", 1)]),
     Setting(key: "barColour", title: "Bar colour", choices: [("Accent", 0), ("Green", 1), ("Blue", 2), ("Orange", 3), ("Purple", 4)]),
-    Setting(key: "dailyGoalHours", title: "Daily goal", choices: [("Off", 0), ("4h", 4), ("6h", 6), ("8h", 8), ("10h", 10)]),
 ]
 store.register(defaults: ["historyDays": 7])
+let maxHistoryDays = 90  // more bars than this don't fit the panel
 let barColours: [Color] = [.accentColor, .green, .blue, .orange, .purple]
 
 func fmtTime(_ s: Double) -> String {
     let m = Int(s) / 60
-    switch store.integer(forKey: "timeFormat") {
-    case 1: return String(format: "%d:%02d", m / 60, m % 60)
-    case 2: return String(format: "%.1fh", s / 3600)
-    default:
-        if m < 60 { return "\(m)m" }
-        return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(m % 60)m"
-    }
+    if store.integer(forKey: "timeFormat") == 1 { return String(format: "%d:%02d", m / 60, m % 60) }
+    if m < 60 { return "\(m)m" }
+    return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(m % 60)m"
 }
 
 struct Day { let label: String; let secs: Double }
@@ -46,21 +41,24 @@ struct UsageView: View {
     var body: some View {
         let today = days.first?.secs ?? 0
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Today").font(.caption).foregroundStyle(.secondary)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Today").font(.caption).foregroundStyle(.secondary)
                     Text(fmtTime(today)).font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit()
                     if goal > 0 {
-                        Text(reached ? "Goal reached" : "of \(fmtTime(goal))").font(.caption).foregroundStyle(.secondary)
+                        Text(reached ? "Goal reached" : "of \(fmtTime(goal)) goal").font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                Spacer()
                 if goal > 0 {
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(.quaternary)
-                            Capsule().fill(reached ? Color.green : colour).frame(width: g.size.width * min(today / goal, 1))
-                        }
-                    }.frame(height: 4)
+                    ZStack {
+                        Circle().stroke(.quaternary, lineWidth: 6)
+                        Circle().trim(from: 0, to: min(today / goal, 1))
+                            .stroke(reached ? Color.green : colour, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        Text("\(Int(today / goal * 100))%").font(.caption.weight(.semibold)).monospacedDigit()
+                    }
+                    .frame(width: 56, height: 56)
                 }
             }
             if days.count > 14 { columns } else { rows }
@@ -88,7 +86,7 @@ struct UsageView: View {
 
     var columns: some View {
         VStack(spacing: 4) {
-            HStack(alignment: .bottom, spacing: 2) {
+            HStack(alignment: .bottom, spacing: days.count > 45 ? 1 : 2) {
                 ForEach(Array(days.indices.reversed()), id: \.self) { i in
                     RoundedRectangle(cornerRadius: 2)
                         .fill(days[i].secs > 0 ? barColour(i) : Color.secondary.opacity(0.2))
@@ -121,9 +119,16 @@ struct SettingRow: View {
 }
 
 struct SettingsView: View {
+    @AppStorage("historyDays") var historyDays = 7
+    @AppStorage("dailyGoalHours") var goalHours = 0.0
     var body: some View {
-        Form { ForEach(settings, id: \.key) { SettingRow($0) } }
-            .padding(20).frame(width: 300)
+        Form {
+            TextField("History (days)", value: Binding(get: { historyDays }, set: { historyDays = min(max($0, 1), maxHistoryDays) }), format: .number)
+            TextField("Daily goal (hours)", value: Binding(get: { goalHours }, set: { goalHours = max($0, 0) }), format: .number)
+            Text("History: 1 to \(maxHistoryDays) days. Set the goal to 0 to turn it off.").font(.caption).foregroundStyle(.secondary)
+            ForEach(settings, id: \.key) { SettingRow($0) }
+        }
+        .padding(20).frame(width: 320)
     }
 }
 
@@ -167,7 +172,7 @@ menu.addItem(withTitle: "Quit deskhours", action: #selector(NSApplication.termin
 item.menu = menu
 
 func refresh() {
-    let days = (0..<store.integer(forKey: "historyDays")).map { d -> Day in
+    let days = (0..<min(max(store.integer(forKey: "historyDays"), 1), maxHistoryDays)).map { d -> Day in
         let date = Calendar.current.date(byAdding: .day, value: -d, to: Date())!
         return Day(label: d == 0 ? "Today" : dayFmt.string(from: date), secs: store.double(forKey: keyFmt.string(from: date)))
     }
@@ -177,7 +182,7 @@ func refresh() {
     panel.rootView = UsageView(
         days: days,
         colour: barColours[store.integer(forKey: "barColour")],
-        goal: Double(store.integer(forKey: "dailyGoalHours")) * 3600
+        goal: max(store.double(forKey: "dailyGoalHours"), 0) * 3600
     )
     panel.frame.size = panel.fittingSize
 }
