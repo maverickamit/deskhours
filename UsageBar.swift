@@ -16,7 +16,7 @@ let settings = [
     Setting(key: "timeFormat", title: "Time format", choices: [("3h 12m", 0), ("3:12", 1)]),
     Setting(key: "barColour", title: "Bar colour", choices: [("Accent", 0), ("Green", 1), ("Blue", 2), ("Orange", 3), ("Purple", 4)]),
 ]
-store.register(defaults: ["historyDays": 7])
+store.register(defaults: ["historyDays": 7, "trackApps": true])
 let maxHistoryDays = 90  // more bars than this don't fit the panel
 let barColours: [Color] = [.accentColor, .green, .blue, .orange, .purple]
 
@@ -28,9 +28,32 @@ func fmtTime(_ s: Double) -> String {
 }
 
 struct Day { let label: String; let secs: Double }
+struct AppUse { let name: String; let icon: NSImage; let secs: Double }
+
+// Apps are stored by bundle ID; resolve the name and icon from the installed app.
+func appUse(_ id: String, _ secs: Double) -> AppUse {
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
+        return AppUse(name: id, icon: NSImage(systemSymbolName: "app", accessibilityDescription: nil)!, secs: secs)
+    }
+    return AppUse(name: url.deletingPathExtension().lastPathComponent, icon: NSWorkspace.shared.icon(forFile: url.path), secs: secs)
+}
+
+struct Bar: View {
+    let fraction: Double
+    let colour: Color
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary)
+                Capsule().fill(colour).frame(width: fraction > 0 ? max(6, g.size.width * min(fraction, 1)) : 0)
+            }
+        }.frame(height: 6)
+    }
+}
 
 struct UsageView: View {
     let days: [Day]  // newest first
+    let apps: [AppUse]  // today's top apps, most used first
     let colour: Color
     let goal: Double  // seconds, 0 when off
 
@@ -61,9 +84,28 @@ struct UsageView: View {
                     .frame(width: 56, height: 56)
                 }
             }
+            if !apps.isEmpty {
+                Divider()
+                topApps
+                Divider()
+            }
             if days.count > 14 { columns } else { rows }
         }
         .padding(.horizontal, 16).padding(.vertical, 12).frame(width: 270)
+    }
+
+    var topApps: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Top apps").font(.caption).foregroundStyle(.secondary)
+            ForEach(apps.indices, id: \.self) { i in
+                HStack(spacing: 8) {
+                    Image(nsImage: apps[i].icon).resizable().frame(width: 16, height: 16)
+                    Text(apps[i].name).font(.caption).lineLimit(1).truncationMode(.tail).frame(width: 84, alignment: .leading)
+                    Bar(fraction: apps[i].secs / apps[0].secs, colour: colour)
+                    Text(fmtTime(apps[i].secs)).font(.caption).monospacedDigit().frame(width: 50, alignment: .trailing)
+                }
+            }
+        }
     }
 
     var rows: some View {
@@ -71,13 +113,7 @@ struct UsageView: View {
             ForEach(days.indices, id: \.self) { i in
                 HStack(spacing: 10) {
                     Text(days[i].label).font(.caption).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(.quaternary)
-                            Capsule().fill(barColour(i))
-                                .frame(width: days[i].secs > 0 ? max(6, g.size.width * days[i].secs / peak) : 0)
-                        }
-                    }.frame(height: 6)
+                    Bar(fraction: days[i].secs / peak, colour: barColour(i))
                     Text(fmtTime(days[i].secs)).font(.caption).monospacedDigit().frame(width: 50, alignment: .trailing)
                 }
             }
@@ -121,12 +157,14 @@ struct SettingRow: View {
 struct SettingsView: View {
     @AppStorage("historyDays") var historyDays = 7
     @AppStorage("dailyGoalHours") var goalHours = 0.0
+    @AppStorage("trackApps") var trackApps = true
     var body: some View {
         Form {
             TextField("History (days)", value: Binding(get: { historyDays }, set: { historyDays = min(max($0, 1), maxHistoryDays) }), format: .number)
             TextField("Daily goal (hours)", value: Binding(get: { goalHours }, set: { goalHours = max($0, 0) }), format: .number)
             Text("History: 1 to \(maxHistoryDays) days. Set the goal to 0 to turn it off.").font(.caption).foregroundStyle(.secondary)
             ForEach(settings, id: \.key) { SettingRow($0) }
+            Toggle("Track time per app", isOn: $trackApps)
         }
         .padding(20).frame(width: 320)
     }
@@ -161,7 +199,7 @@ final class Actions: NSObject {
 }
 let actions = Actions()
 
-let panel = NSHostingView(rootView: UsageView(days: [], colour: .accentColor, goal: 0))
+let panel = NSHostingView(rootView: UsageView(days: [], apps: [], colour: .accentColor, goal: 0))
 let menu = NSMenu()
 let panelItem = NSMenuItem()
 panelItem.view = panel
@@ -176,11 +214,16 @@ func refresh() {
         let date = Calendar.current.date(byAdding: .day, value: -d, to: Date())!
         return Day(label: d == 0 ? "Today" : dayFmt.string(from: date), secs: store.double(forKey: keyFmt.string(from: date)))
     }
+    let todayApps = store.dictionary(forKey: "apps." + keyFmt.string(from: Date())) as? [String: Double] ?? [:]
+    let apps = store.bool(forKey: "trackApps")
+        ? todayApps.sorted { $0.value > $1.value }.prefix(5).map { appUse($0.key, $0.value) }
+        : []
     let style = store.integer(forKey: "menuBarStyle")
     item.button?.image = style == 1 ? nil : icon
     item.button?.title = style == 2 ? "" : (style == 0 ? " " : "") + fmtTime(days[0].secs)
     panel.rootView = UsageView(
         days: days,
+        apps: apps,
         colour: barColours[store.integer(forKey: "barColour")],
         goal: max(store.double(forKey: "dailyGoalHours"), 0) * 3600
     )
@@ -192,6 +235,12 @@ Timer.scheduledTimer(withTimeInterval: tick, repeats: true) { _ in
     if CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput) < idleLimit {
         let today = keyFmt.string(from: Date())
         store.set(store.double(forKey: today) + tick, forKey: today)
+        if store.bool(forKey: "trackApps"), let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != getpid() {
+            var apps = store.dictionary(forKey: "apps." + today) as? [String: Double] ?? [:]
+            apps[front.bundleIdentifier ?? front.localizedName ?? "Unknown", default: 0] += tick
+            store.set(apps, forKey: "apps." + today)
+        }
     }
     refresh()
 }

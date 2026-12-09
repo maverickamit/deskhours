@@ -6,10 +6,11 @@ It counts time only while you're using the Mac: if there has been no mouse, trac
 
 - Today's active time in the menu bar (`45m`, `3h 12m`)
 - Click for a history view of the last 1 to 90 days, with an optional daily goal ring
+- Today's top 5 apps by active time (Chrome, Slack, VS Code...)
 - Starts automatically at login
 - No permissions needed, no network, all data stays on your Mac
 - Settings window for history length, daily goal, menu bar style, time format and bar colour
-- One Swift file, under 200 lines
+- One Swift file, about 250 lines
 
 ## Requirements
 
@@ -52,9 +53,11 @@ Your history is kept.
 
 Every 10 seconds the app asks macOS how long it has been since the last input event of any kind (key press, mouse move, click, scroll). If that is under 2 minutes, it adds 10 seconds to today's total.
 
+With app tracking on, those 10 seconds also go to the app in front (for example Chrome), recorded by bundle ID. Only the app counts: it never sees window titles, tabs or URLs.
+
 It never sees what you typed or clicked, only the time since the last input. That is why no Accessibility or Input Monitoring permission is needed.
 
-Daily totals are stored as seconds per date in `~/Library/Preferences/UsageBar.plist`. To view them:
+Daily totals are stored as seconds per date in `~/Library/Preferences/UsageBar.plist`, and per-app seconds under `apps.<date>`. To view them:
 
 ```sh
 defaults read UsageBar
@@ -69,6 +72,7 @@ Click the menu bar icon, then **Settings…** (or press ⌘, while the menu is o
 - **Menu bar**: icon and time, time only, or icon only.
 - **Time format**: `3h 12m` or `3:12`.
 - **Bar colour**: your system accent colour, green, blue, orange or purple.
+- **Track time per app**: on by default. Turn it off to hide the Top apps section and stop recording app names.
 
 Settings are saved alongside your daily totals.
 
