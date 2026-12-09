@@ -2,6 +2,8 @@
 
 A tiny macOS menu bar app that shows how long you've actively used your Mac each day.
 
+<img src="docs/screenshot.png" width="300" alt="deskhours menu bar panel showing today's active time, goal ring, top apps and the last 7 days">
+
 It counts time only while you're using the Mac: if there has been no mouse, trackpad or keyboard input for 2 minutes, the clock stops. Sleep, a locked screen and walking away don't count.
 
 - Today's active time in the menu bar (`45m`, `3h 12m`)
