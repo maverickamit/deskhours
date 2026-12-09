@@ -4,7 +4,8 @@ import SwiftUI
 let idleLimit = 120.0  // seconds without mouse/keyboard input before time stops counting
 let tick = 10.0
 
-let store = UserDefaults.standard
+// Named store so the .app (which has a bundle ID) and a bare build share the same data.
+let store = UserDefaults(suiteName: "deskhours")!
 let keyFmt = DateFormatter()
 keyFmt.dateFormat = "yyyy-MM-dd"
 let dayFmt = DateFormatter()
@@ -145,7 +146,7 @@ struct SettingRow: View {
     @AppStorage var value: Int
     init(_ setting: Setting) {
         self.setting = setting
-        _value = AppStorage(wrappedValue: 0, setting.key)
+        _value = AppStorage(wrappedValue: 0, setting.key, store: store)
     }
     var body: some View {
         Picker(setting.title, selection: $value) {
@@ -155,9 +156,9 @@ struct SettingRow: View {
 }
 
 struct SettingsView: View {
-    @AppStorage("historyDays") var historyDays = 7
-    @AppStorage("dailyGoalHours") var goalHours = 0.0
-    @AppStorage("trackApps") var trackApps = true
+    @AppStorage("historyDays", store: store) var historyDays = 7
+    @AppStorage("dailyGoalHours", store: store) var goalHours = 0.0
+    @AppStorage("trackApps", store: store) var trackApps = true
     var body: some View {
         Form {
             TextField("History (days)", value: Binding(get: { historyDays }, set: { historyDays = min(max($0, 1), maxHistoryDays) }), format: .number)
@@ -171,8 +172,8 @@ struct SettingsView: View {
 }
 
 // Start at login: a per-user LaunchAgent pointing at this binary, rewritten each launch so it follows the binary if moved.
-let agent = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/local.usagebar.plist")
-_ = (["Label": "local.usagebar", "ProgramArguments": [Bundle.main.executablePath!], "RunAtLoad": true] as NSDictionary)
+let agent = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/local.deskhours.plist")
+_ = (["Label": "local.deskhours", "ProgramArguments": [Bundle.main.executablePath!], "RunAtLoad": true] as NSDictionary)
     .write(to: agent, atomically: true)
 
 let app = NSApplication.shared
@@ -181,7 +182,7 @@ app.setActivationPolicy(.accessory)
 let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Usage tracking")
 
 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-let icon = NSImage(systemSymbolName: "laptopcomputer", accessibilityDescription: "Usage")
+let icon = NSImage(systemSymbolName: "laptopcomputer", accessibilityDescription: "deskhours")
 item.button?.imagePosition = .imageLeading
 item.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
 
